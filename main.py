@@ -70,11 +70,14 @@ def solve_cap_swar(items, W):
     H = R << (B - 1)
     FULL = (1 << (lanes * B)) - 1
     dp = 0
+    ge_cache = {}
     for wt, val in items:
         sh = wt * B
-        shifted = (dp << sh) & FULL
-        ones_ge = R & ~((1 << sh) - 1)
-        added = shifted + val * ones_ge
+        ones_ge = ge_cache.get(wt)
+        if ones_ge is None:
+            ones_ge = R & ~((1 << sh) - 1)
+            ge_cache[wt] = ones_ge
+        added = ((dp << sh) & FULL) + val * ones_ge
         dp = _max_lane(dp, added, H, B)
     return _max_lane_value(dp, lanes, B, H)
 
@@ -98,13 +101,17 @@ def solve_val_swar(items, W):
     FULL = (1 << (lanes * B)) - 1
     inf = tot_w + 1
     dp = inf * (R - 1)  # lane 0 = 0, all other lanes = INF
+    ge_cache = {}
     for wt, val in items:
-        sh = val * B
-        shifted = (dp << sh) & FULL
-        ones_ge = R & ~((1 << sh) - 1)
-        ones_lt = R & ((1 << sh) - 1)
-        # lanes below val must stay INF (neutral for min); 0 would clobber dp
-        added = shifted + wt * ones_ge + inf * ones_lt
+        ent = ge_cache.get(val)
+        if ent is None:
+            sh = val * B
+            ones_ge = R & ~((1 << sh) - 1)
+            # lanes below val stay INF (neutral for min); 0 would clobber dp
+            ent = (sh, ones_ge, inf * (R & ((1 << sh) - 1)))
+            ge_cache[val] = ent
+        sh, ones_ge, inf_lt = ent
+        added = ((dp << sh) & FULL) + wt * ones_ge + inf_lt
         dp = _min_lane(dp, added, H, B)
     # largest v with lane <= W, by halving search with fold-min
     base = 0
@@ -127,26 +134,30 @@ def enum_half(part, W):
     for wt, val in part:
         subs += [(w + wt, v + val) for (w, v) in subs if w + wt <= W]
     subs.sort()
-    pr = []
+    pr_w = []
+    pr_v = []
     mv = -1
     for w, v in subs:
         if v > mv:
-            pr.append((w, v))
+            pr_w.append(w)
+            pr_v.append(v)
             mv = v
-    return pr
+    return pr_w, pr_v
 
 
 def solve_mitm(items, W):
     n = len(items)
     h = n // 2
-    left = enum_half(items[:h], W)
-    right = enum_half(items[h:], W)
-    rw = [w for w, _ in right]
+    lw, lv = enum_half(items[:h], W)
+    rw, rv = enum_half(items[h:], W)
+    # bisect from the smaller pruned list into the larger one
+    if len(lw) > len(rw):
+        lw, lv, rw, rv = rw, rv, lw, lv
     best = 0
-    for w, v in left:
+    for w, v in zip(lw, lv):
         i = bisect_right(rw, W - w) - 1
         if i >= 0:
-            t = v + right[i][1]
+            t = v + rv[i]
             if t > best:
                 best = t
     return best
@@ -171,21 +182,23 @@ def solve_case(items, W):
     # Safe reductions only: weight > W never usable; value 0 never helps.
     # NOTE: pairwise item dominance is NOT valid for 0/1 knapsack
     # (e.g. (4,40) vs (6,30), W=10: optimum 70 uses both), so no prune.
-    usable = [(w, v) for (w, v) in items if w <= W and v > 0]
-    if not usable or W <= 0:
-        return 0
-    n = len(usable)
+    usable = []
     tw = 0
     tv = 0
     maxv = 0
     maxw = 0
-    for w, v in usable:
-        tw += w
-        tv += v
-        if v > maxv:
-            maxv = v
-        if w > maxw:
-            maxw = w
+    for (w, v) in items:
+        if w <= W and v > 0:
+            usable.append((w, v))
+            tw += w
+            tv += v
+            if v > maxv:
+                maxv = v
+            if w > maxw:
+                maxw = w
+    if not usable or W <= 0:
+        return 0
+    n = len(usable)
     if tw <= W:
         return tv
     if n == 1:
