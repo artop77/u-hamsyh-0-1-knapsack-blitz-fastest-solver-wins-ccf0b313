@@ -77,25 +77,14 @@ def solve_frontier(items, W):
     return front[-1][1] if front else 0
 
 
-def prune(items):
-    # drop dominated: sorted by weight asc, value desc; keep if value beats
-    # every lighter-or-equal item seen so far
-    items.sort(key=lambda p: (p[0], -p[1]))
-    out = []
-    mv = -1
-    for w, v in items:
-        if v > mv:
-            out.append((w, v))
-            mv = v
-    return out
-
-
 def solve_case(items, W):
     # items: raw (weight, value) pairs
+    # Safe reductions only: weight > W never usable; value 0 never helps.
+    # NOTE: pairwise item dominance is NOT valid for 0/1 knapsack
+    # (e.g. (4,40) vs (6,30), W=10: optimum 70 uses both), so no prune.
     usable = [(w, v) for (w, v) in items if w <= W and v > 0]
     if not usable or W <= 0:
         return 0
-    usable = prune(usable)
     n = len(usable)
     tw = 0
     tv = 0
