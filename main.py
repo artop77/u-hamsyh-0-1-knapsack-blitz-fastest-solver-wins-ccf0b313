@@ -125,9 +125,11 @@ def solve_case(items, W):
 
 
 def main():
-    names = [f for f in os.listdir("/input") if f.endswith(".in")]
+    in_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    names = [f for f in os.listdir(in_dir) if f.endswith(".in")]
     name = names[0]
-    with open("/input/" + name, "rb") as f:
+    with open(in_dir + "/" + name, "rb") as f:
         data = f.read()
     nums = list(map(int, data.split()))
     p = 0
@@ -143,8 +145,8 @@ def main():
             items.append((nums[p], nums[p + 1]))
             p += 2
         out.append(str(solve_case(items, W)))
-    os.makedirs("/output", exist_ok=True)
-    with open("/output/" + name[:-3] + ".out", "w") as f:
+    os.makedirs(out_dir, exist_ok=True)
+    with open(out_dir + "/" + name[:-3] + ".out", "w") as f:
         f.write("\n".join(out))
         f.write("\n")
 
